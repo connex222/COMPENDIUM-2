@@ -382,7 +382,7 @@ html[data-theme="glare"] .btn.go{border-width:3px}
    ================================================================== */
 const MANIFEST = [
   {slug:"fell",      roman:"I",   title:"Fell",      blurb:"One move. The whole puzzle resolves or it does not.", file:"fell.html"},
-  {slug:"mirrorwork",roman:"II",  title:"Mirrorwork",blurb:"Pairs, from memory, against the clock.",     file:"mirrorwork.html"},
+  {slug:"mirrorwork",roman:"II",  title:"Mirrorwork",blurb:"Match pairs from memory.",     file:"mirrorwork.html"},
   {slug:"riffle",    roman:"III", title:"Riffle",    blurb:"Set every word the rack will give up.",      file:"riffle.html"},
   {slug:"glean",     roman:"IV",  title:"Glean",     blurb:"One line across the field. Take the best haul.", file:"glean.html"},
   {slug:"bight",     roman:"V",   title:"Bight",     blurb:"One loop of rope through every square. Knots say where it bends.", file:"bight.html"},
@@ -501,7 +501,7 @@ function mount(opts){
    Status is inferred from each volume's existing saves; no key is renamed. */
 const CATALOGUE = {
   fell:       {kind:"Chain-reaction logic", difficulty:"Gentle to hard", length:"Quick decision"},
-  mirrorwork: {kind:"Memory and pattern", difficulty:"Adjustable", length:"Timed pairs"},
+  mirrorwork: {kind:"Memory and pattern", difficulty:"Adjustable", length:"Timed or untimed pairs"},
   riffle:     {kind:"Word discovery", difficulty:"Moderate", length:"At your pace"},
   glean:      {kind:"Route and scoring", difficulty:"Gentle to hard", length:"Short runs"},
   bight:      {kind:"Loop deduction", difficulty:"Demanding", length:"At your pace"},
@@ -558,6 +558,7 @@ function progressFor(v){
     const s = key("session");
     if(s && !s.won && (s.started || s.moves>0 || (Array.isArray(s.matched) && s.matched.length)))
       return status("progress","Saved deal · resume");
+    if(key("untimedComplete")===true) return status("done","Untimed board completed");
     const best = key("best");
     return best && typeof best==="object" && Object.keys(best).length ? status("done","Personal best recorded") : status("new");
   }
@@ -2050,6 +2051,7 @@ html[data-theme="night"] {
   #shuffle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
   .chal
+  #timeStat[hidden],#winTimeStat[hidden]{display:none}
   .chal{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:10px 13px;border-radius:12px;
     border:1px solid var(--hair);background:var(--wash);text-align:left}
   .chal svg{width:16px;height:16px;flex:0 0 auto;color:var(--gold)}
@@ -2244,7 +2246,7 @@ html[data-theme="night"] {
     <p class="chal" id="chal" hidden></p>
 
     <div class="stats">
-      <div class="stat"><span class="k">Time</span><span class="v" id="time">00:00</span></div>
+      <div class="stat" id="timeStat"><span class="k">Time</span><span class="v" id="time">00:00</span></div>
       <div class="stat"><span class="k">Moves</span><span class="v" id="moves">00</span></div>
       <div class="stat"><span class="k">Found</span><span class="v" id="found">0<i>/8</i></span></div>
       <button id="shuffle">Shuffle</button>
@@ -2254,6 +2256,10 @@ html[data-theme="night"] {
     <nav class="decks" id="decks" aria-label="Card style"></nav>
     <button class="opt" id="peekToggle" aria-pressed="false">
       <span class="txt"><b>Opening peek</b><small>Study the board before the clock starts</small></span>
+      <i class="sw" aria-hidden="true"></i>
+    </button>
+    <button class="opt" id="untimedToggle" aria-pressed="false">
+      <span class="txt"><b>Untimed play</b><small>Start a new board without the clock</small></span>
       <i class="sw" aria-hidden="true"></i>
     </button>
     <p class="note" id="note"></p>
@@ -2275,7 +2281,7 @@ html[data-theme="night"] {
     <span class="seal" id="seal" aria-hidden="true"></span>
     <h2>Every pair found</h2>
     <div class="win-grid">
-      <div><span class="k">Time</span><b id="wTime">--</b></div>
+      <div id="winTimeStat"><span class="k">Time</span><b id="wTime">--</b></div>
       <div><span class="k">Moves</span><b id="wMoves">--</b></div>
       <div><span class="k">Accuracy</span><b id="wAcc">--</b></div>
     </div>
@@ -2420,7 +2426,7 @@ C2.register({
   slug: "mirrorwork",
   numeral: "II",
   name: "Mirrorwork",
-  line: "Pairs, from memory, against the clock.",
+  line: "Match pairs from memory.",
   mark: '<rect x="4" y="4" width="7" height="7" rx="1.4"/><rect x="13" y="13" width="7" height="7" rx="1.4"/>',
   daily: false,
   mount: function (opts) {
@@ -2647,6 +2653,7 @@ let flipped = [], matched = new Set();
 let moves = 0, hits = 0;
 let startedAt = null, elapsed = 0, won = false, paused = false;
 let pending = null, tick = null;
+let untimed = false;
 let peekOn = false, peeking = false, peekTimers = [];
 let seed = 0, pendingSeed = null, challenge = null;
 
@@ -2682,6 +2689,7 @@ let best = C2.read("best", {}) || {};
 const saved = C2.read("prefs", {}) || {};
 if (saved.deck && DECKS.some(d => d.id === saved.deck)) deckId = saved.deck;
 if (saved.size && SIZES.some(s => s.n === saved.size)) sizeN = saved.size;
+if (typeof saved.untimed === "boolean") untimed = saved.untimed;
 if (typeof saved.peek === "boolean") peekOn = saved.peek;
 
 challenge = readChallenge(C2.frag());
@@ -2702,7 +2710,7 @@ const clock = ms => {
 };
 
 const savePrefs = () => {
-  C2.write("prefs", {deck:deckId, size:sizeN, peek:peekOn});
+  C2.write("prefs", {deck:deckId, size:sizeN, peek:peekOn, untimed});
 };
 /* An unfinished memory deal must survive closing the volume, a refresh or
    a backgrounded phone. Transient face-up misses are settled before suspend
@@ -2847,6 +2855,9 @@ function paintCards(){ cards.forEach(c => { if (!c.ornament) paintCard(c); }); }
 
 function paintStats(){
   const info = sizeInfo();
+  el("timeStat").hidden = untimed;
+  el("untimedToggle").classList.toggle("on", untimed);
+  el("untimedToggle").setAttribute("aria-pressed", String(untimed));
   el("time").textContent = clock(elapsed);
   el("moves").textContent = String(moves).padStart(2,"0");
   el("found").innerHTML = (matched.size/2) + "<i>/" + info.pairs + "</i>";
@@ -2963,7 +2974,7 @@ function syncUrl(){
   C2.setFrag(boardCode(false));
 }
 
-const target = () => (challenge && challenge.time && challenge.seed === seed) ? challenge : null;
+const target = () => (!untimed && challenge && challenge.time && challenge.seed === seed) ? challenge : null;
 
 function paintChallenge(){
   const t = target();
@@ -2976,6 +2987,7 @@ function paintChallenge(){
 function startTimer(){
   startedAt = Date.now() - elapsed;
   if (tick) clearInterval(tick);
+  if (untimed) return;
   tick = setInterval(() => {
     if (won || paused) return;
     elapsed = Date.now() - startedAt;
@@ -3057,17 +3069,21 @@ function finish(){
   const acc = moves ? Math.round(hits / moves * 100) : 100;
   const key = bestKey(), prev = best[key];
   const better = !prev || elapsed < prev.time || (elapsed === prev.time && moves < prev.moves);
-  if (better){
+  if (!untimed && better){
     best[key] = { time: elapsed, moves: moves };
     C2.write("best", best);
   }
 
   el("seal").innerHTML = svgWrap(faceArt(deckId, 0));
+  el("winTimeStat").hidden = untimed;
   el("wTime").textContent  = clock(elapsed);
   el("wMoves").textContent = moves;
   el("wAcc").textContent   = acc + "%";
   const t = target();
-  if (t){
+  if (untimed){
+    C2.write("untimedComplete", true);
+    el("winBest").textContent = "Untimed board complete.";
+  } else if (t){
     const diff = t.time - elapsed;
     const gap = Math.abs(Math.round(diff/1000));
     const pretty = gap >= 60 ? Math.floor(gap/60) + "m " + (gap % 60) + "s" : gap + "s";
@@ -3085,7 +3101,7 @@ function finish(){
   paintCards();
   paintStats();
   saveSession();
-  say("Round complete in " + clock(elapsed) + " and " + moves + " moves.");
+  say(untimed ? "Round complete in " + moves + " moves." : "Round complete in " + clock(elapsed) + " and " + moves + " moves.");
   el("again").focus();
 }
 
@@ -3104,11 +3120,11 @@ const ICON_CHAT  = '<svg '+SVGATTR+'><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8
 
 function shareLines(){
   const acc = moves ? Math.round(hits / moves * 100) : 100;
-  const link = boardLink(true);
+  const link = boardLink(!untimed);
   const lines = [
     "Mirrorwork — " + sizeInfo().label + ", " + deckInfo().name + " deck"
       + (peekOn ? " (with peek)" : ""),
-    clock(elapsed) + " · " + moves + " moves · " + acc + "% accuracy",
+    (untimed ? "" : clock(elapsed) + " · ") + moves + " moves · " + acc + "% accuracy",
     link ? "Same cards, same shuffle — your turn:" : "Think you can beat that?"
   ];
   if (link) lines.push(link);
@@ -3157,6 +3173,11 @@ el("decks").addEventListener("click", e => {
 });
 el("peekToggle").addEventListener("click", () => {
   peekOn = !peekOn;
+  savePrefs();
+  newGame();
+});
+el("untimedToggle").addEventListener("click", () => {
+  untimed = !untimed;
   savePrefs();
   newGame();
 });
