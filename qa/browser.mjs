@@ -251,6 +251,92 @@ try{
   assert.equal(await page.locator("#tile-mirrorwork .state").innerText(),"Completed");
   checks.push("Mirrorwork: full matched-pair solve, win result, refresh and catalogue completion");
 
+  await open("glean");
+  const gleanKey="c2.v.glean.run.daily";
+  for(let step=0;step<30 && !(await stored(gleanKey))?.d?.done;step++){
+    await iframe().locator(".cell.reach").first().click();
+  }
+  assert.equal((await stored(gleanKey)).d.done,true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await opened("glean");
+  assert.equal((await stored(gleanKey)).d.done,true);
+  await back();
+  checks.push("Glean: complete route and saved result");
+
+  await open("riffle");
+  const words=await iframe().locator("body").evaluate(()=>eval("solutions.filter(word => !R.found.includes(word))"));
+  for(const word of words){
+    for(const letter of word) await iframe().locator("#rack").getByRole("button",{name:"Letter "+letter.toUpperCase(),exact:true}).first().click();
+    await iframe().locator("#go").click();
+  }
+  assert.equal((await stored(rackKey)).d.complete,true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await opened("riffle");
+  assert.equal((await stored(rackKey)).d.complete,true);
+  await back();
+  checks.push("Riffle: complete rack entered through letter tiles with saved sweep");
+
+  await open("shunt");
+  const shuntKey="c2.v.shunt.day";
+  for(let step=0;step<100 && !(await stored(shuntKey))?.d?.done;step++){
+    await iframe().locator("#hint").click();
+    const wagon=iframe().locator(".wagon.hintA,.wagon.hintB").first();
+    await wagon.waitFor();
+    const box=await wagon.boundingBox();
+    const dims=await wagon.evaluate(el=>({horizontal:el.classList.contains("h"),back:el.classList.contains("hintA")}));
+    await wagon.click({position:{x:box.width*(dims.horizontal?(dims.back?.25:.75):.5),y:box.height*(dims.horizontal?.5:(dims.back?.25:.75))}});
+    await page.waitForTimeout(320);
+  }
+  assert.equal((await stored(shuntKey)).d.done,true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await opened("shunt");
+  await iframe().locator(".wagon").first().waitFor();
+  assert.ok((await stored(shuntKey)).d.best>0);
+  await back();
+  checks.push("Shunt: van exits through UI moves and result remains saved");
+
+  await open("reeve");
+  const reeveKey="c2.v.reeve.day";
+  for(let step=0;step<25 && !(await stored(reeveKey))?.d?.done;step++){
+    await iframe().locator("#hint").click();
+    await iframe().locator("#mPaid").click();
+  }
+  assert.equal((await stored(reeveKey)).d.done,true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await opened("reeve");
+  assert.equal((await stored(reeveKey)).d.done,true);
+  await back();
+  checks.push("Reeve: settle all plots using hints, show slips and recover result");
+
+  await open("marquetry");
+  const panel=iframe().locator("#panel");
+  const pieces=iframe().locator("#turn");
+  for(let piece=0;piece<30 && !(await stored(marquetryKey))?.d?.done;piece++){
+    await pieces.waitFor();
+    const box=await panel.boundingBox();
+    let placed=false;
+    for(let rotation=0;rotation<4&&!placed;rotation++){
+      for(let cell=0;cell<49&&!placed;cell++){
+        const x=box.x+(cell%7+.5)*box.width/7;
+        const y=box.y+(Math.floor(cell/7)+.5)*box.height/7;
+        await page.mouse.move(x,y);
+        if(await iframe().locator("#lay").isEnabled()){
+          await page.mouse.click(x,y);
+          placed=true;
+        }
+      }
+      if(!placed) await pieces.click();
+    }
+    assert.ok(placed,"Marquetry had no legal placement but did not finish");
+    await page.waitForTimeout(460);
+  }
+  assert.equal((await stored(marquetryKey)).d.done,true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await opened("marquetry");
+  assert.equal((await stored(marquetryKey)).d.done,true);
+  await back();
+  checks.push("Marquetry: pointer placement through end of a deal and saved result");
+
   // Verify keyboard and touch-sized tile targets and cross-game local history.
   await page.locator('#cog').focus();
   await page.keyboard.press("Enter");
@@ -260,7 +346,6 @@ try{
   checks.push("Keyboard: settings open, Escape closes");
   assert.equal(errors.length,0,"Browser runtime errors: "+errors.join(" | "));
   console.log("PASS "+checks.length+" browser checks:\n"+checks.map(x=>"  ✓ "+x).join("\n"));
-  console.log("NOTE: Complete browser solve/resume for all nine remains an explicit review gate.");
   await context.close();
 } finally {
   if(browser) await browser.close();

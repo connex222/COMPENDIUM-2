@@ -26,3 +26,19 @@ Shaun Ellison ([portfolio](https://connex222.github.io)).
 ## For developers and AI assistants
 
 See `CLAUDE.md` for the build rules.
+
+## What's included
+
+| Volume | Puzzle |
+| --- | --- |
+| Fell | Clear targets with a single cascading move. |
+| Mirrorwork | Match visual pairs in timed or untimed play. The standalone Mirrorwork includes the same five decks. |
+| Riffle | Find words in a letter rack. |
+| Glean | Trace a path and multiply the value of the finds. |
+| Bight | Close a single loop around the clues. |
+| Marquetry | Fit and rotate veneer pieces to complete lines. |
+| Reeve | Deduce which plots have paid or still owe. |
+| Shunt | Slide wagons to free the van. |
+| Furlong | Partition a field into numbered regions. |
+
+The original Compendium contains Causeway, Unpick, Longhand, Reckoner, Skein, Winnow and Cyphr. The two collections contain sixteen distinct volumes.
